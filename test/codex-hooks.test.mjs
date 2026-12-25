@@ -43,7 +43,9 @@ async function fixture(t) {
 
 function execute(command, input, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('/bin/sh', ['-c', command], { env: { ...process.env, ...env } })
+    const child = process.platform === 'win32'
+      ? spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { env: { ...process.env, ...env } })
+      : spawn('/bin/sh', ['-c', command], { env: { ...process.env, ...env } })
     child.on('error', reject)
     let text = '',
       err = ''
@@ -71,7 +73,7 @@ test('Codex user configuration merges, backs up, repairs and removes only its ow
   assert.deepEqual(first.hooks.Stop, original.hooks.Stop)
   assert.equal(first.hooks.UserPromptSubmit.length, 2)
   assert.equal(first.hooks.PreToolUse.length, 2)
-  assert.equal((await stat(h.file)).mode & 0o777, 0o600)
+  if (process.platform !== 'win32') assert.equal((await stat(h.file)).mode & 0o777, 0o600)
   const backup = (await readdir(h.home)).find((name) => name.endsWith('.bak'))
   assert.equal(await readFile(join(h.home, backup), 'utf8'), old)
   assert.equal((await h.manage('install')).changed, undefined)
@@ -141,6 +143,7 @@ test('a self-consistent filename is insufficient for an unknown or altered helpe
   assert.equal((await h.manage('status')).needsUpdate, true)
   await rm(valid.path)
   assert.equal((await h.manage('status')).needsUpdate, true)
+  if (process.platform === 'win32') return // File symlinks need developer privilege on this runner.
   await symlink(path, valid.path)
   await assert.rejects(h.manage('status'), { diagnostic: { code: 'hookFile' } })
   await rm(valid.path)
@@ -159,7 +162,7 @@ test('current and legacy helpers cannot be mixed in one installation', async t =
   assert.equal((await h.manage('status')).needsUpdate, true)
 })
 
-test('neither status nor repair follows a linked helper directory', async t => {
+test('neither status nor repair follows a linked helper directory', { skip: process.platform === 'win32' && 'Creating directory symlinks requires Windows developer privilege in this environment' }, async t => {
   const h = await fixture(t)
   const { folder, path, script } = await install110(h.home, h.settings)
   const moved = join(h.home, 'other')
@@ -182,6 +185,9 @@ test('compatibility pins both events, the exact command and the full local confi
     x => { x.UserPromptSubmit[0].hooks[0].timeout++ },
     x => { x.UserPromptSubmit[0].hooks[0].command = 'other ' + legacy.command },
     x => { x.UserPromptSubmit[0].hooks[0].command = legacy.command.replace(process.execPath, '/different/node') },
+    ...(process.platform === 'win32'
+      ? [x => { x.UserPromptSubmit[0].hooks[0].commandWindows = '& other' }]
+      : []),
   ]) {
     const copy = structuredClone(hooks)
     change(copy)
@@ -211,6 +217,7 @@ test('corrupt or linked hook files are left alone', async (t) => {
     await assert.rejects(h.manage('install'), { diagnostic: { code: 'hookJson' } })
     assert.equal(await readFile(h.file, 'utf8'), raw)
   }
+  if (process.platform === 'win32') return // File symlinks need developer privilege on this runner.
   await rm(h.file)
   const target = join(h.home, 'test.json')
   await writeFile(target, '{}')
@@ -256,7 +263,9 @@ test('only same-origin local owner panel actions can install a fixed hook, not M
 })
 
 for (const version of ['current', '1.1.0']) {
-  test(version + ' hooks query loopback MCP, omit prompts and honor project modes, even offline', t =>
+  test(version + ' hooks query loopback MCP, omit prompts and honor project modes, even offline', {
+    skip: process.platform === 'win32' && version === '1.1.0' && 'The v1.1.0 helper predates Windows commandWindows',
+  }, t =>
     exerciseHooks(t, version))
 }
 
@@ -282,8 +291,16 @@ async function exerciseHooks(t, version) {
   assert.equal((await h.manage('status')).needsUpdate, version === '1.1.0')
   const json = await h.read()
   assert.ok(!JSON.stringify(json).includes(token))
-  const run = (event, env) =>
-    execute(json.hooks[event.hook_event_name][0].hooks[0].command, { cwd: h.home, ...event }, env)
+  const run = (event, env) => {
+    const handler = json.hooks[event.hook_event_name][0].hooks[0]
+    if (process.platform === 'win32') {
+      assert.match(handler.commandWindows, /^& '.*node\.exe' '/)
+      assert.match(handler.commandWindows, /--dsh-bridge-hook-v1'$/)
+    } else {
+      assert.equal(handler.commandWindows, undefined)
+    }
+    return execute(process.platform === 'win32' ? handler.commandWindows : handler.command, { cwd: h.home, ...event }, env)
+  }
   assert.equal(h.api.policy().profile.mode, 'auto')
   const auto = await run(user)
   assert.equal(auto.hookSpecificOutput.hookEventName, 'UserPromptSubmit')

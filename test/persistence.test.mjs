@@ -63,7 +63,7 @@ function liveHost() {
   return { ctx, sessions }
 }
 
-test('writes the registry with owner-only permissions', async () => {
+test('writes the registry with owner-only permissions', { skip: process.platform === 'win32' && 'Windows permissions are ACLs, not POSIX mode bits' }, async () => {
   await withDir(async ({ file }) => {
     const state = emptyState()
     state.workers.set('w', { taskName: 'w', sessionId: 's', status: 'open', createdAt: 1, updatedAt: 1 })

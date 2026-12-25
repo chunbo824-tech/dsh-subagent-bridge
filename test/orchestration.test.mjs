@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createApi, handleJsonRpc, loadWorkers } from '../lib/server/index.js'
@@ -232,15 +232,16 @@ test('pending questions wake a wait and cancellation distinguishes receipt from 
 })
 
 test('routing honors explicit, project and category overrides and never resends a prompt', async (t) => {
+  const project = resolve('/repo')
   const h = await fixture(t, {
     routes: { documentation: { model: 'p/down', fallback: ['p/docs'] } },
-    projectRoutes: { '/repo': { documentation: 'p/project' } },
+    projectRoutes: { [project]: { documentation: 'p/project' } },
   })
   const run = (opts) => h.api.task({ prompt: 'x', type: 'coding', ...opts })
   await run()
   await run()
   await run({ type: 'documentation' })
-  await run({ type: 'documentation', cwd: '/repo' })
+  await run({ type: 'documentation', cwd: project })
   await run({ model: 'p/pinned', type: 'documentation' })
   assert.deepEqual(h.selections, ['a', 'b', 'down', 'docs', 'project', 'pinned'])
   assert.equal(h.requests.length, 5)
@@ -528,6 +529,7 @@ test('worktree keeps the original project untouched until explicit file selectio
   const h = await fixture(t)
   const git = (...args) => execFileSync('git', ['-C', h.dir, ...args], { stdio: 'pipe' })
   git('init', '-q')
+  git('config', 'core.autocrlf', 'false')
   await writeFile(join(h.dir, 'doc.txt'), 'original\n')
   git('add', 'doc.txt')
   git(
@@ -781,6 +783,7 @@ test('a minimal isolated batch gets two separate Git checkouts and scoped bash c
   const h = await fixture(t)
   const git = (...args) => execFileSync('git', ['-C', h.dir, ...args], { stdio: 'pipe' })
   git('init', '-q')
+  git('config', 'core.autocrlf', 'false')
   git(
     '-c',
     'user.name=Test',

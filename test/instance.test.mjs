@@ -163,12 +163,14 @@ test('normal plugin entry, panel, exclusive files, failed port bind, reload and 
   await check(endpoint)
   const otherPort = await port()
   const alias = join(dir, 'alias')
-  await symlink(dir, alias, 'dir')
+  if (process.platform !== 'win32') await symlink(dir, alias, 'dir')
   const workers = JSON.stringify({ version: 1, workers: [], preferences: { mode: 'manual' } })
   await writeFile(options.workersFile, workers)
   for (const opts of [
     { port: otherPort },
-    { port: otherPort, endpointFile: join(dir, 'unused'), workersFile: join(alias, 'workers.json') },
+    ...(process.platform === 'win32'
+      ? []
+      : [{ port: otherPort, endpointFile: join(dir, 'unused'), workersFile: join(alias, 'workers.json') }]),
     { endpointFile: join(dir, 'unused'), workersFile: join(dir, 'other') },
   ]) {
     const conflict = start(opts)
@@ -184,7 +186,9 @@ test('normal plugin entry, panel, exclusive files, failed port bind, reload and 
   assert.equal(await second.ready, 'online')
   await check(endpoint)
   await second.close()
-  assert.deepEqual((await readdir(dir)).sort(), ['alias', 'endpoint.json', 'workers.json'])
+  assert.deepEqual((await readdir(dir)).sort(), process.platform === 'win32'
+    ? ['endpoint.json', 'workers.json']
+    : ['alias', 'endpoint.json', 'workers.json'])
 })
 
 test('disposal during startup and unreadable registries do not publish or overwrite files', async t => {

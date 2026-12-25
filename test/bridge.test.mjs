@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { createApi, createBridgeServer, handleJsonRpc, pendingQuestion, saveWorkers, sumUsage, operationReport } from '../lib/server/index.js'
 
@@ -308,7 +308,7 @@ function taskHost(options = {}) {
             const workspace = {
               id: `ws-${String(calls.workspaceCreate.length)}`,
               path,
-              title: title ?? path.split('/').filter(Boolean).pop() ?? path,
+              title: title ?? basename(path) ?? path,
               attached: [],
               attachSession: async (id) => { workspace.attached.push(id) },
             }
@@ -400,7 +400,7 @@ test('dsh_task delivers only the final answer, not the whole turn', async () => 
             const workspace = {
               id: `ws-${String(calls.workspaceCreate.length)}`,
               path,
-              title: title ?? path.split('/').filter(Boolean).pop() ?? path,
+              title: title ?? basename(path) ?? path,
               attached: [],
               attachSession: async (id) => { workspace.attached.push(id) },
             }
@@ -546,7 +546,7 @@ function workerHost(options = {}) {
             const workspace = {
               id: `ws-${String(calls.workspaceCreate.length)}`,
               path,
-              title: title ?? path.split('/').filter(Boolean).pop() ?? path,
+              title: title ?? basename(path) ?? path,
               attached: [],
               attachSession: async (id) => { workspace.attached.push(id) },
             }

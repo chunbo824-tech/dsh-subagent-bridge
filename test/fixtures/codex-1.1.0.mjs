@@ -17,7 +17,7 @@ export async function install110(home, settings, transform = source => source) {
   await mkdir(folder, { recursive: true })
   const path = join(folder, 'bridge-' + id + '.mjs')
   await writeFile(path, script, { mode: 0o600 })
-  const quote = s => "'" + s.replaceAll("'", "'\\''") + "'"
+  const quote = s => process.platform === 'win32' ? '"' + s + '"' : "'" + s.replaceAll("'", "'\\''") + "'"
   const command = quote(process.execPath) + ' ' + quote(path) + ' --dsh-bridge-hook-v1'
   const handler = statusMessage => ({ type: 'command', command, timeout: 5, statusMessage })
   const hooks = {

@@ -18,8 +18,8 @@ async function git(cwd: string, args: string[], env = {}) {
 
 export async function createTree(settings: Settings, cwd?: string) {
   if (!cwd || !isAbsolute(cwd)) throw new Error('Worktree isolation requires an absolute repository root')
-  const repo = (await git(cwd, ['rev-parse', '--show-toplevel'])).trim()
-  if ((await realpath(cwd)) !== (await realpath(repo))) throw new Error('Use the repository root for isolation')
+  const repo = await realpath((await git(cwd, ['rev-parse', '--show-toplevel'])).trim())
+  if ((await realpath(cwd)) !== repo) throw new Error('Use the repository root for isolation')
   const base = (await git(repo, ['rev-parse', '--verify', 'HEAD'])).trim()
   const name = 'dsh-' + randomUUID()
   const branch = 'feat/' + name
@@ -32,10 +32,11 @@ export async function createTree(settings: Settings, cwd?: string) {
 export async function inspectTree(tree: Worktree, { action = 'summary', files, confirm }: TreeAction = {}): Promise<Changes> {
   if (!tree || tree.removed) throw new Error('No active bridge worktree')
   const { path, repo, base, branch } = tree
-  if (
-    (await git(path, ['branch', '--show-current'])).trim() !== branch ||
-    (await git(path, ['rev-parse', '--show-toplevel'])).trim() !== (await realpath(path))
-  ) {
+  if ((await git(path, ['branch', '--show-current'])).trim() !== branch) {
+    throw new Error('Worktree identity changed')
+  }
+  const top = await realpath((await git(path, ['rev-parse', '--show-toplevel'])).trim())
+  if (top !== (await realpath(path))) {
     throw new Error('Worktree identity changed')
   }
   if (action === 'cleanup') {

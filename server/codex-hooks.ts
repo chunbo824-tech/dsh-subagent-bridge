@@ -1,7 +1,7 @@
 import { BridgeError, diagnosticOf } from './diagnostics.js'
 import { errorMessage } from './utils.js'
 import type { Settings, State } from './types.js'
-type Handler = { type?: string; command?: string; statusMessage?: string }
+type Handler = { type?: string; command?: string; commandWindows?: string; statusMessage?: string }
 type HookGroup = { hooks: Handler[]; matcher?: string }
 type HookFile = { hooks: Record<string, HookGroup[]> }
 
@@ -13,7 +13,8 @@ import { isDeepStrictEqual } from 'node:util'
 
 const minimumNode = 22
 const events = ['UserPromptSubmit', 'PreToolUse']
-const marker = ' --dsh-bridge-hook-v1'
+const hookFlag = '--dsh-bridge-hook-v1'
+const marker = ' ' + hookFlag
 // Pin the standalone adapter independently of the plugin version. Add a digest
 // only after reviewing its online and offline policy behavior. Retire unsafe
 // revisions even if the protocol stays at v1. Never trust a self-reported ID.
@@ -32,6 +33,20 @@ function quote(value: string) {
     return '"' + value + '"'
   }
   return "'" + value.replaceAll("'", "'\\''") + "'"
+}
+
+function powershellQuote(value: string) {
+  if (/[\r\n\0]/.test(value)) throw new BridgeError('hookPath')
+  return "'" + value.replaceAll("'", "''") + "'"
+}
+
+function commandFor(nodeExecutable: string, runtime: string) {
+  return quote(nodeExecutable) + ' ' + quote(runtime) + marker
+}
+
+function windowsCommandFor(nodeExecutable: string, runtime: string) {
+  if (process.platform !== 'win32') return undefined
+  return '& ' + [nodeExecutable, runtime, hookFlag].map(powershellQuote).join(' ')
 }
 
 async function nodeBinary() {
@@ -115,13 +130,14 @@ function parse(raw: string|null): HookFile {
   }
 }
 
-function group(event: string, command: string, statusMessage?: string) {
+function group(event: string, command: string, statusMessage?: string, commandWindows?: string) {
   return {
     ...(event === 'PreToolUse' ? { matcher } : {}),
     hooks: [
       {
         type: 'command',
         command,
+        ...(commandWindows ? { commandWindows } : {}),
         timeout: 5,
         statusMessage: statusMessage ?? (event === 'UserPromptSubmit'
           ? 'DSH · Reading orchestration policy'
@@ -141,18 +157,19 @@ function owned(handler: Handler, folder: string) {
 
 type Entry = { event: string; g: HookGroup; path: string; hash: string }
 
-async function compatible(entries: Entry[], node: string, invocation: string) {
+async function compatible(entries: Entry[], nodeExecutable: string, invocation: string) {
   if (entries.length !== events.length) return false
   const { path, hash } = entries[0]
   const script = await regular(path)
-  const command = node + ' ' + quote(path) + marker
+  const command = commandFor(nodeExecutable, path)
+  const commandWindows = windowsCommandFor(nodeExecutable, path)
   for (const event of events) {
     const entry = entries.find(item => item.event === event)
     if (!entry || entry.path !== path) return false
     // Only the translated status label may differ. Both commands must still
     // reference the same helper, with the exact executable, matcher and timeout.
     const label = entry.g.hooks[0]?.statusMessage
-    if (typeof label !== 'string' || !isDeepStrictEqual(entry.g, group(event, command, label))) return false
+    if (typeof label !== 'string' || !isDeepStrictEqual(entry.g, group(event, command, label, commandWindows))) return false
   }
   if (!script || digest(script) !== hash || !script.endsWith(invocation)) return false
   return v1Sources.has(digest(script.slice(0, -invocation.length)))
@@ -186,16 +203,16 @@ export function codexHooks(settings: Settings, state: State, home = process.env.
     }
     const invocation = '\nawait main(' + JSON.stringify(config) + ')\n'
     const installed = current.length > 0
-    let node: string | undefined, issue: unknown
+    let nodeExecutable: string | undefined, issue: unknown
     if (action !== 'remove') {
       try {
-        node = quote(await nodeBinary())
+        nodeExecutable = await nodeBinary()
       } catch (error) {
         issue = error
       }
     }
     if (installed && (await inspect(folder))?.isDirectory() === false) throw new BridgeError('hookDirectory')
-    const active = !!node && (await compatible(current, node, invocation))
+    const active = !!nodeExecutable && (await compatible(current, nodeExecutable, invocation))
     if (action === 'status' || (action === 'install' && active) || (action === 'remove' && !installed)) {
       return {
         installed,
@@ -208,13 +225,14 @@ export function codexHooks(settings: Settings, state: State, home = process.env.
     if (issue) throw issue
     await ensureDir(home)
     await ensureDir(folder)
-    let runtime: string | undefined, command: string | undefined
+    let runtime: string | undefined, command: string | undefined, commandWindows: string | undefined
     if (action === 'install') {
       const source = await readFile(new URL('./codex-hook.js', import.meta.url), 'utf8')
       if (!v1Sources.has(digest(source))) throw new BridgeError('hookScript')
       const script = source + invocation
       runtime = join(folder, 'bridge-' + digest(script) + '.mjs')
-      command = node + ' ' + quote(runtime) + marker
+      command = commandFor(nodeExecutable!, runtime)
+      commandWindows = windowsCommandFor(nodeExecutable!, runtime)
       const previous = await regular(runtime)
       if (previous == null) await writeFile(runtime, script, { flag: 'wx', mode: 0o600 })
       else if (previous !== script) throw new BridgeError('hookScript')
@@ -226,7 +244,7 @@ export function codexHooks(settings: Settings, state: State, home = process.env.
         if (hooks.length === g.hooks.length) return [g]
         return hooks.length ? [{ ...g, hooks }] : []
       })
-      if (command) groups.push(group(event, command))
+      if (command) groups.push(group(event, command, undefined, commandWindows))
       if (groups.length) data.hooks[event] = groups
       else delete data.hooks[event]
     }

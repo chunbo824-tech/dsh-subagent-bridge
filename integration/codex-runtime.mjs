@@ -1,7 +1,7 @@
 // Opt-in check against the installed CLI. No model request or trust change.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
@@ -9,12 +9,32 @@ import { resolveSettings } from '../lib/server/settings.js'
 import { codexHooks } from '../lib/server/codex-hooks.js'
 import { install110 } from '../test/fixtures/codex-1.1.0.mjs'
 
+function toml(value) {
+  if (Array.isArray(value)) return '[' + value.map(toml).join(',') + ']'
+  if (value && typeof value === 'object') {
+    return '{' + Object.entries(value).map(([key, item]) => JSON.stringify(key) + '=' + toml(item)).join(',') + '}'
+  }
+  return JSON.stringify(value)
+}
+
 async function listHooks(home) {
-  const child = spawn('codex', ['app-server', '--stdio'], {
-    cwd: home,
-    env: { PATH: process.env.PATH, HOME: home, CODEX_HOME: home, LANG: 'en_US.UTF-8' },
-    stdio: ['pipe', 'pipe', 'ignore'],
+  let stderr = ''
+  const args = ['app-server', '--stdio']
+  if (process.platform === 'win32') {
+    const doc = JSON.parse(await readFile(join(home, 'hooks.json'), 'utf8'))
+    for (const event of ['UserPromptSubmit', 'PreToolUse']) {
+      if (doc.hooks?.[event]) args.push('-c', 'hooks.' + event + '=' + toml(doc.hooks[event]))
+    }
+  }
+  const env = process.platform === 'win32'
+    ? { ...process.env }
+    : { ...process.env, HOME: home, CODEX_HOME: home, LANG: 'en_US.UTF-8' }
+  const child = spawn('codex', args, {
+    cwd: process.cwd(),
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
   })
+  child.stderr.on('data', (chunk) => { stderr += chunk })
   const done = new Promise((resolve, reject) => {
     child.once('error', reject)
     child.once('close', resolve)
@@ -42,10 +62,10 @@ async function listHooks(home) {
         assert.ok(!m.error, m.error?.message)
         const reply = m.result.data[0]
         assert.deepEqual(reply.errors, [])
-        return reply.hooks.filter((h) => h.source === 'user')
+        return reply.hooks.filter((h) => h.source === (process.platform === 'win32' ? 'sessionFlags' : 'user'))
       }
     }
-    throw new Error('No Codex hooks/list response')
+    throw new Error('No Codex hooks/list response: ' + stderr.slice(0, 2000))
   } finally {
     clearTimeout(timer)
     child.stdin.end()
@@ -66,6 +86,13 @@ test('Codex app-server discovers both hooks in an isolated home without approvin
   const entries = await listHooks(home)
   assert.deepEqual(entries.map((h) => h.eventName).sort(), ['preToolUse', 'userPromptSubmit'])
   assert.ok(entries.every((h) => h.enabled && h.trustStatus === 'untrusted'))
+  if (process.platform === 'win32') {
+    const generated = JSON.parse(await readFile(join(home, 'hooks.json'), 'utf8'))
+    const windowsCommands = ['UserPromptSubmit', 'PreToolUse']
+      .map((event) => generated.hooks[event][0].hooks[0].commandWindows)
+      .sort()
+    assert.deepEqual(entries.map((h) => h.command).sort(), windowsCommands)
+  }
   await hooks('remove')
   assert.deepEqual(await listHooks(home), [])
 })

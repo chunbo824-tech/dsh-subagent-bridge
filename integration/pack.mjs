@@ -30,7 +30,18 @@ async function clientNotices() {
 const output = resolve(process.env.BRIDGE_PACK_DIR || 'output')
 await mkdir(output, { recursive: true })
 const stage = await mkdtemp(join(output, 'pack-'))
-const pack = (cwd, ...args) => JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json', ...args], { cwd }))[0]
+// `npm run` provides the exact JS entrypoint. Launch it with this Node so a
+// Windows install does not depend on resolving the npm.cmd shim via PATH.
+const npmCli = process.env.npm_execpath
+const pack = (cwd, ...args) => {
+  const parsed = JSON.parse(execFileSync(
+    npmCli ? process.execPath : 'npm',
+    [...(npmCli ? [npmCli] : []), 'pack', '--ignore-scripts', '--json', ...args],
+    { cwd, encoding: 'utf8' },
+  ))
+  const entries = Array.isArray(parsed) ? parsed : Object.values(parsed)
+  return entries[0]
+}
 try {
   const { files } = pack(process.cwd(), '--dry-run')
   assert.ok(files.some(f => f.path === 'dist/client.js'))

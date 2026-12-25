@@ -158,7 +158,7 @@ test('registry writes report failures, recover, and leave no partial temporary f
   h.settings.workersFile = join(h.dir, 'workers.json')
   await saveWorkers(h.settings, h.state)
   assert.equal(h.state.persistenceError, undefined)
-  assert.equal((await stat(h.settings.workersFile)).mode & 0o077, 0)
+  if (process.platform !== 'win32') assert.equal((await stat(h.settings.workersFile)).mode & 0o077, 0)
   assert.equal((await readdir(h.dir)).some((name) => name.endsWith('.tmp')), false)
   assert.equal(JSON.parse(await readFile(h.settings.workersFile, 'utf8')).workers.length, 1)
 })
