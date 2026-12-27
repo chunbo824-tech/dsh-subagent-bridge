@@ -1,10 +1,17 @@
 node_modules/
 .DS_Store
 .playwright-cli/
+/isolated-p7/
+/output/
 output/playwright/
 output/test-results.txt
 output/test-node22.txt
 output/dsh-subagent-bridge-*.tgz
+p7-local.json
+dart-handoff.json
+p7-observation.json
+p7-verify.json
+.dart/
 
 /dist/
 /lib/

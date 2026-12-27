@@ -1,7 +1,23 @@
 import type { Profile, Route } from './types.js'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { MAX_BLOCKING_SECONDS, MAX_RESULT_CHARS, MAX_WAIT_SECONDS } from './constants.js'
+
+// The fixed receipt copy is localized data, not interface copy; it lives in
+// locale/ so the i18n guard sees no hardcoded Chinese in server source.
+function defaultReceiptText(): string {
+  try {
+    const value: unknown = JSON.parse(
+      readFileSync(new URL('../../locale/codex-receipt.json', import.meta.url), 'utf8'),
+    )
+    if (typeof value === 'object' && value !== null) {
+      const text = (value as { text?: unknown }).text
+      if (typeof text === 'string' && text.trim() !== '' && text.length <= 500) return text
+    }
+  } catch { /* Keep the fixed setting empty; callers cannot send an empty receipt. */ }
+  return ''
+}
 
 export const DEFAULTS = {
   enabled: true,
@@ -28,12 +44,20 @@ export const DEFAULTS = {
   dispatchPerMinute: 10,
   dispatchWindowMs: 60000,
   workersFile: join(homedir(), '.dsh', 'bridge', 'workers.json'),
+  codexDesktop: {
+    enabled: false,
+    projectRoots: [] as string[],
+    projectLabel: '',
+    appId: '',
+    receiptText: defaultReceiptText(),
+    timeoutMs: 180000,
+  },
 }
 
 /** Validate bridge configuration and apply defaults. */
 
 export function resolveSettings(config?: Record<string, unknown>) {
-  const merged = { ...DEFAULTS }
+  const merged = { ...DEFAULTS, codexDesktop: { ...DEFAULTS.codexDesktop, projectRoots: [...DEFAULTS.codexDesktop.projectRoots] } }
   for (const [key, value] of Object.entries(config ?? {})) {
     if (key === 'dashboard') merged.dashboard = value === true || value === 'true'
     if (['orchestrator', 'routes', 'projectRoutes', 'prices'].includes(key) && value && typeof value === 'object' && !Array.isArray(value)) Object.assign(merged, { [key]: value })
@@ -97,6 +121,25 @@ export function resolveSettings(config?: Record<string, unknown>) {
     if (key === 'taskTimeoutSeconds') {
       const seconds = Number(value)
       if (Number.isFinite(seconds) && seconds > 0) merged.taskTimeoutSeconds = Math.min(MAX_BLOCKING_SECONDS, seconds)
+    }
+    if (key === 'codexDesktop' && value && typeof value === 'object' && !Array.isArray(value)) {
+      const source = value as Record<string, unknown>
+      if (source.enabled !== undefined) merged.codexDesktop.enabled = source.enabled === true || source.enabled === 'true'
+      if (Array.isArray(source.projectRoots)) {
+        merged.codexDesktop.projectRoots = source.projectRoots
+          .filter((root): root is string => typeof root === 'string' && root.trim() !== '')
+          .map(root => expandHome(root.trim()))
+      }
+      if (typeof source.projectLabel === 'string' && source.projectLabel.trim() !== '') {
+        merged.codexDesktop.projectLabel = source.projectLabel.trim()
+      }
+      if (typeof source.appId === 'string' && source.appId.trim() !== '') merged.codexDesktop.appId = source.appId.trim()
+      if (typeof source.receiptText === 'string' && source.receiptText.trim() !== '') {
+        merged.codexDesktop.receiptText = source.receiptText.trim()
+      }
+      if (typeof source.timeoutMs === 'number' && Number.isFinite(source.timeoutMs) && source.timeoutMs > 0) {
+        merged.codexDesktop.timeoutMs = Math.min(600000, Math.max(1000, Math.floor(source.timeoutMs)))
+      }
     }
   }
   if (merged.orchestrator.mode != null && !['auto', 'off', 'manual', 'strict'].includes(merged.orchestrator.mode)) throw new Error('Invalid orchestration mode')

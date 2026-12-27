@@ -10,6 +10,8 @@ import { refresh } from './tracking.js'
 import { saveWorkers } from './registry.js'
 import { buildInfo } from './constants.js'
 import { hasActiveFlow, hasActiveWork, panelEvents } from './panel-events.js'
+import { codexWindowFor } from './codex-window.js'
+import { DEFAULT_OBSERVATION_REPORT_FILE } from './codex-observation.js'
 
 function projects(state: State, settings: Settings) {
   const roots = new Set([...Object.keys(state.preferences ?? {}), ...Object.keys(settings?.projectRoutes ?? {})])
@@ -35,6 +37,24 @@ function localHookRequest(admit: Admit, request: Request) {
     return admit({ headers: { host, cookie } })?.peer?.principal?.kind === 'owner'
   } catch {
     return false
+  }
+}
+
+function admittedWindow(admit: Admit | undefined, request: Request) {
+  if (admit === undefined) return undefined
+  try {
+    const admitted = admit({
+      headers: request.headers,
+      method: request.method,
+      url: request.url,
+      signal: request.signal,
+    })
+    return admitted?.peer?.principal?.kind === 'owner'
+      && typeof admitted.peer.id === 'string' && admitted.peer.id !== ''
+      ? admitted.peer.id
+      : undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -90,6 +110,10 @@ export function dashboardRoute(ctx: Host, api: BridgeApi, ready: Promise<void>, 
             cwd?: string
             operationId?: string
             worker?: string
+            sessionId?: string
+            project?: string
+            locale?: string
+            mode?: string
           }
         }
         // Capture before any asynchronous read so a concurrent change cannot
@@ -112,6 +136,51 @@ export function dashboardRoute(ctx: Host, api: BridgeApi, ready: Promise<void>, 
           }
           if (args.action !== 'status' && args.confirm !== true) return failure(new BridgeError('hookConfirmation'), 400)
           return json(await api.codexHooks(args.action ?? ''))
+        }
+        if (action === 'codexWindow') {
+          const windowId = admittedWindow(admit, request)
+          if (windowId === undefined) return failure(new BridgeError('codexWindowAdmission'), 403)
+          if (args.action === 'observation') {
+            // Standalone observation called real CUA outside any DSH turn. It is
+            // disabled for this candidate; only the turn-bound P7 flow may run.
+            return view({
+              available: false, reason: 'disabled',
+              reportFile: DEFAULT_OBSERVATION_REPORT_FILE,
+            })
+          }
+          if (args.action === 'observe') {
+            return failure(new BridgeError('codexWindowObservationUnavailable'), 400)
+          }
+          if (args.action === 'p7Status' || args.action === 'p7Verify') {
+            // P7 accepts neither project/handoff/receipt nor any other create
+            // parameter over HTTP. p7Verify adds only a strict mode allowlist
+            // to the current conversation; p7Status stays action-only.
+            const allowed = args.action === 'p7Status'
+              ? new Set(['action'])
+              : new Set(['action', 'sessionId', 'locale', 'mode'])
+            if (Object.keys(args).some(key => !allowed.has(key))) {
+              return failure(new BridgeError('codexWindowP7Input'), 400)
+            }
+            if (args.mode !== undefined && args.mode !== 'direct' && args.mode !== 'review') {
+              return failure(new BridgeError('codexWindowP7Input'), 400)
+            }
+            const verifier = ctx.get('codexP7Verifier')
+            if (verifier === undefined) return failure(new BridgeError('codexWindowP7Unavailable', 'missing'), 400)
+            if (args.action === 'p7Status') return view(verifier.status(windowId))
+            const input: { sessionId?: string; mode?: 'direct' | 'review' } = {
+              sessionId: args.sessionId,
+              ...(args.mode === 'direct' || args.mode === 'review' ? { mode: args.mode } : {}),
+            }
+            return view(await verifier.start(windowId, input, args.locale))
+          }
+          const gate = codexWindowFor(ctx, state, settings)
+          if (args.action === undefined || args.action === 'status') return view(gate.status(windowId))
+          if (args.action === 'authorize') {
+            return view(await gate.authorize(windowId,
+              { sessionId: args.sessionId, project: args.project }, request.signal, args.locale))
+          }
+          if (args.action === 'revoke') return view(gate.revoke(windowId))
+          return failure(new BridgeError('unknownAction'), 400)
         }
         if (action === 'collaboration') {
           await state.reconcile?.()

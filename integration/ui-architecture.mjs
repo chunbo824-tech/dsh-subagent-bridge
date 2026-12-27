@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs'
-import { posix as path } from 'node:path'
+import { join, posix as path, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
@@ -148,11 +148,13 @@ export function checkUI(files) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = new URL('../ui/', import.meta.url)
+  const root = fileURLToPath(dir)
   const files = new Map()
-  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || entry.name === '.DS_Store') continue
-    const file = path.relative(fileURLToPath(dir), path.join(entry.parentPath, entry.name))
-    files.set(file, readFileSync(new URL(file, dir), 'utf8'))
+    const absolute = join(entry.parentPath, entry.name)
+    const file = relative(root, absolute).replaceAll('\\', '/')
+    files.set(file, readFileSync(absolute, 'utf8'))
   }
   const errors = checkUI(files)
   if (errors.length) {

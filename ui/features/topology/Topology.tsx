@@ -13,6 +13,7 @@ import { Models } from './components/Models'
 import { Network } from './components/Network'
 import { Rules } from './components/Rules'
 import { CodexHooks } from './components/CodexHooks'
+import { CodexDesktopGrant } from './components/CodexDesktopGrant'
 import s from '@/styles/studio.module.css'
 import styles from './topology.module.css'
 
@@ -155,6 +156,7 @@ export function Topology({ projects, visible, jump }: { projects: string[]; visi
             />
             <span data-spacer="" className={s.spacer} />
             <CodexHooks />
+            <CodexDesktopGrant project={scope} />
             <Button onClick={() => open('rules')}>
               <Icon name="rules" />
               {t('limits')}

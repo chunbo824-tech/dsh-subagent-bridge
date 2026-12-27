@@ -2,7 +2,21 @@ import { watch } from './sync.js'
 import { language, setLanguage, type Issue } from '@/i18n'
 
 export const path = 'api/subagent-bridge'
-type Snapshot = { ids?: string[]; archivedSessionIds?: string[]; phase?: string; state?: string }
+type SessionRow = {
+  title?: string
+  displayTitle?: string
+  cwd?: string
+  origin?: string
+  blank?: boolean
+  retainedBy?: { mainView?: number }
+}
+type Snapshot = {
+  ids?: string[]
+  archivedSessionIds?: string[]
+  byId?: Record<string, SessionRow>
+  phase?: string
+  state?: string
+}
 type Services = {
   slots: {
     register(options: object, render: React.ComponentType<{ size: number }>): () => void
@@ -122,6 +136,33 @@ export function createRuntime(ctx: Host, signal: AbortSignal) {
     { once: true },
   )
   resume()
+  function sessionChoices() {
+    const snapshot = ctx.get('sessions')?.list?.getSnapshot?.()
+    const archived = new Set(ctx.get('workspaces')?.list?.getSnapshot?.()?.archivedSessionIds ?? [])
+    return (snapshot?.ids ?? []).flatMap((id) => {
+      const row = snapshot?.byId?.[id]
+      if (!row || archived.has(id) || row.origin === 'subagent') return []
+      return [{
+        id,
+        label: row.displayTitle || row.title || id,
+        cwd: row.cwd ?? '',
+      }]
+    })
+  }
+  // The Session retained by the main view is the "same conversation" the
+  // observation request is bound to. No free-form session picker is used.
+  function currentSession() {
+    const snapshot = ctx.get('sessions')?.list?.getSnapshot?.()
+    const archived = new Set(ctx.get('workspaces')?.list?.getSnapshot?.()?.archivedSessionIds ?? [])
+    for (const id of snapshot?.ids ?? []) {
+      const row = snapshot?.byId?.[id]
+      if (!row || archived.has(id) || row.origin === 'subagent') continue
+      if ((row.retainedBy?.mainView ?? 0) > 0) {
+        return { id, label: row.displayTitle || row.title || id, cwd: row.cwd ?? '' }
+      }
+    }
+    return undefined
+  }
   return {
     signal,
     refresh,
@@ -159,6 +200,8 @@ export function createRuntime(ctx: Host, signal: AbortSignal) {
       if (open) workspace.openSession(id)
       return true
     },
+    sessionChoices,
+    currentSession,
   }
 }
 export type Runtime = ReturnType<typeof createRuntime>

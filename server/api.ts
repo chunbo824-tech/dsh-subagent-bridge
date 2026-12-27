@@ -18,6 +18,7 @@ import { workflowQuestion, consumeQuestion, validAnswers, askable, attachQuestio
 import { assertCapacity, needsSlot, rememberOutcome, resolveWorker, saveWorkers } from './registry.js'
 import { archiveUnused, attachToWorkspace, enableTeamMode, finalAnswer, firstDeliveredMessageSeq, isHostContext, lastTurn, readOnce, safeTitle, waitForTurnEnd, workerStatus, workspaceOptions } from './sessions.js'
 import { scopeTools, releaseTools } from './context.js'
+import { codexWindowFor } from './codex-window.js'
 
 
 /** Build a create request that forwards an agent preset only when one was named. */
@@ -89,7 +90,9 @@ export function createState(state: Partial<State> = {}): State {
 export function createBridge(ctx: Host, initial: Partial<State>, settings: Settings) {
   const state = createState(initial)
   const worker = workerApi(ctx, state, settings)
-  const api = Object.assign(worker, workflows(worker, state, settings, ctx))
+  const api = Object.assign(worker, workflows(worker, state, settings, ctx), {
+    codexWindow: codexWindowFor(ctx, state, settings),
+  })
   return { state, api }
 }
 

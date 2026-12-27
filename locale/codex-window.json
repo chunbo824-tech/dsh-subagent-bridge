@@ -1,0 +1,42 @@
+{
+  "question": {
+    "en": "Allow this DSH window to create new Codex desktop sessions for this project?",
+    "zh": "允许此 DSH 窗口为此项目新建 Codex 桌面会话吗？"
+  },
+  "detail": {
+    "en": "DSH conversation: {session}\nProject: {project}\nAction: create a new Codex desktop session only.\nThis permission is reused in this DSH window for this conversation and project until you turn it off, switch to a non-matching target, reload the plugin or close DSH. It does not authorize prompts, edits, screenshots or other computer actions. Duplicate or unresolved creations must not be retried.",
+    "zh": "DSH 会话：{session}\n项目：{project}\n动作：仅新建 Codex 桌面会话。\n此授权可在该 DSH 窗口内为此会话和项目复用，直到你关闭授权、切换到不匹配的目标、重新加载插件或关闭 DSH。它不授权发送消息、修改文件、截图或其他电脑操作。重复或结果未知的创建不得重试。"
+  },
+  "allowDescription": {
+    "en": "Reuse for this window, conversation, project and new-session action until revoked.",
+    "zh": "在关闭前，可用于此窗口、会话、项目和新建会话动作。"
+  },
+  "denyDescription": {
+    "en": "Do not grant this permission.",
+    "zh": "不授予此权限。"
+  },
+  "approve": {
+    "en": "Allow for this DSH window",
+    "zh": "允许此 DSH 窗口"
+  },
+  "deny": {
+    "en": "Deny",
+    "zh": "拒绝"
+  },
+  "receiptQuestion": {
+    "en": "Allow one fixed receipt message for the new Codex desktop session?",
+    "zh": "允许为新 Codex 桌面会话发送一条固定签收消息吗？"
+  },
+  "receiptDetail": {
+    "en": "Separate permission from creating the Codex desktop session. If allowed, the trusted executor may make exactly one submission - the single invoke of the already-prefilled composer - with exactly this one-line message in the new conversation for DSH session {session} and project {project}:\n\n{message}\n\nIt does not authorize any other submission, edit, retry, Enter fallback or computer action. There is no automatic retry. Revoking the new-session permission also revokes this permission.",
+    "zh": "这是与新建 Codex 桌面会话分开的独立权限。若允许，受信执行器只可在该 DSH 会话（{session}）和项目（{project}）的新对话中，对已预填的输入区执行一次提交（单次 invoke），且消息必须完全是下面这一行：\n\n{message}\n\n它不授权任何其他提交、编辑、重试、回车发送或其他电脑操作；不会自动重试。撤销新建会话权限时，此权限也随之撤销。"
+  },
+  "receiptAllowDescription": {
+    "en": "Allow only one submission of this exact receipt message after the new-session action is used.",
+    "zh": "仅允许在新建会话动作后提交一次这条固定签收消息。"
+  },
+  "receiptDenyDescription": {
+    "en": "Do not allow this receipt message. The new-session action may then be unavailable.",
+    "zh": "不允许发送这条签收消息；新建会话动作可能因此不可用。"
+  }
+}

@@ -2,6 +2,8 @@ import { descriptions, type BridgeCode, type Diagnostic } from '../shared/diagno
 
 export class BridgeError extends Error {
   readonly diagnostic: Diagnostic
+  /** Host-only sanitized evidence attached to the error; never serialized to HTTP. */
+  evidence?: unknown
 
   constructor(code: BridgeCode, ...params: (number | string)[]) {
     super(descriptions[code].replace(/\{(\d+)\}/g, (_, i) => String(params[i])))

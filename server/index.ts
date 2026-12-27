@@ -7,6 +7,7 @@ import { createBridge } from './api.js'
 import { createBridgeServer, loadOrCreateToken, writeEndpointFile } from './http.js'
 import { loadWorkers } from './registry.js'
 import { resolveSettings } from './settings.js'
+import { createCodexDesktopExecutor } from './codex-desktop.js'
 
 export const name = 'subagent-bridge'
 
@@ -15,6 +16,13 @@ export function apply(ctx: Host, config: Record<string, unknown> = {}) {
   if (settings.enabled !== true) return
 
   const { state, api } = createBridge(ctx, {}, settings)
+  if (settings.codexDesktop.enabled) {
+    const executor = createCodexDesktopExecutor(ctx, api.codexWindow, settings)
+    if (typeof ctx.provide === 'function') ctx.provide('codexWindowExecutor', executor)
+  }
+  // The isolated P7 observer, verifier and four model tools are not wired
+  // into the normal plugin entry. An ordinary installation must not expose
+  // an experimental preflight path or create Codex windows.
   ctx.effect(() => {
     let bridge: ReturnType<typeof createBridgeServer> | undefined
     let release: Awaited<ReturnType<typeof claimFiles>> | undefined
