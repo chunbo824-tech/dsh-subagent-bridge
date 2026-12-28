@@ -52,7 +52,7 @@ if (process.env.BRIDGE_PACKAGE) {
     assert.match(modules, /-[0-9a-f]{12}\/\*\*\/\*\.js$/)
     assert.equal(manifest.exports['.'], './index.js')
     assert.equal(manifest.exports['./client'], './client.js')
-    const files = await readdir(root, { recursive: true })
+    const files = (await readdir(root, { recursive: true })).map(path => path.replaceAll('\\', '/'))
     assert.ok(!files.some(f => /^(server|lib|dist|node_modules|ui|shared)\/|\.(tsx?|map)$/.test(f)))
     const dir = modules.split('/')[0]
     // Every executable TS module ships as JavaScript, with no build-time loader.

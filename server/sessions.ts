@@ -1,5 +1,5 @@
 import type { State, Settings, Model } from './types.js'
-import type { Host, HostEvent, Session, Services } from './host.js'
+import type { Host, HostEvent, Session, Services, Workspace } from './host.js'
 import { mkdir, realpath } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { errorMessage } from './utils.js'
@@ -266,13 +266,27 @@ async function canonicalPath(path: string) {
   try { return await realpath(path) } catch { return String(path) }
 }
 
+/** Read the workspace directory on both the direct-path and environment hosts. */
+function workspaceDirectory(registry: Services['workspaceRegistry'], workspace: Workspace) {
+  if (typeof workspace.path === 'string') return workspace.path
+  const environment = workspace.defaultEnvironmentId
+  if (typeof environment !== 'string' || typeof registry.environments?.mainDirectory !== 'function') return undefined
+  try {
+    const path = registry.environments.mainDirectory(environment)
+    return typeof path === 'string' && path !== '' ? path : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Find a project that already owns this display title at a different directory. */
 async function titleOwner(registry: Services['workspaceRegistry'], title: string, cwd: string) {
   if (typeof registry.list !== 'function') return undefined
   const target = await canonicalPath(cwd)
   for (const workspace of registry.list() ?? []) {
     if (workspace === undefined || workspace === null || workspace.title !== title) continue
-    if ((await canonicalPath(workspace.path)) !== target) return workspace
+    const path = workspaceDirectory(registry, workspace)
+    if (path === undefined || (await canonicalPath(path)) !== target) return workspace
   }
   return undefined
 }
@@ -313,7 +327,11 @@ async function place(ctx: Host, sessionId: string, cwd: string | undefined, opti
         const named = title ?? basename(cwd)
         const clash = named === undefined || named === '' ? undefined : await titleOwner(registry, named, cwd)
         if (clash !== undefined) {
-          return { skipped: true, reason: 'duplicate-title', title: named, existingPath: clash.path, path: cwd }
+          const existingPath = workspaceDirectory(registry, clash)
+          return {
+            skipped: true, reason: 'duplicate-title', title: named,
+            ...(existingPath === undefined ? {} : { existingPath }), path: cwd,
+          }
         }
         workspace = await registry.create(cwd, title)
       }
@@ -322,9 +340,9 @@ async function place(ctx: Host, sessionId: string, cwd: string | undefined, opti
     }
 
     await workspace?.attachSession?.(sessionId)
-    return workspace === undefined || workspace === null
-      ? undefined
-      : { id: workspace.id, title: workspace.title, path: workspace.path }
+    if (workspace === undefined || workspace === null) return undefined
+    const path = workspaceDirectory(registry, workspace)
+    return { id: workspace.id, title: workspace.title, ...(path === undefined ? {} : { path }) }
   } catch {
     /* Grouping is cosmetic: a failure here must not fail the dispatch. */
     return undefined

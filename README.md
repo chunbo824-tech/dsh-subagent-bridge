@@ -63,7 +63,7 @@ The native view follows the DSH theme and language. Chinese locales use Simplifi
 
 ## Requirements
 
-- DeepSeek Harness `^0.2.1-0 || ^0.3.0-rc.1`.
+- DeepSeek Harness `^0.2.1-0 || ^0.3.0-rc.1 || 0.4.0-rc.1`.
 
 ## Install
 
@@ -289,7 +289,7 @@ mkdir -p ~/.codex/skills && cp -R skills/deepseek-worker ~/.codex/skills/
 
 ## Compatibility
 
-- DSH `^0.2.1-0 || ^0.3.0-rc.1` (`engines.dsh`).
+- DSH `^0.2.1-0 || ^0.3.0-rc.1 || 0.4.0-rc.1` (`engines.dsh`).
 - MCP protocol versions `2025-06-18`, `2025-03-26`, `2024-11-05`; unknown versions fall back to the newest.
 - Model selection is scoped to a worker. The 0.2 adapter depends on the host’s `selectForNextRequest` method. The 0.3 adapter uses `agent.model.select`. If the only available selector saves profile defaults, routing stops.
 

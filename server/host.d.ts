@@ -99,7 +99,13 @@ export type HostEvent = {
 }
 export type Session = { id: string; seq: number; snapshotEvents(): HostEvent[] }
 type SessionItem = { sessionId: string; title?: string; cwd?: string; running: boolean; blank?: boolean; updatedAt?: number }
-type Workspace = { id: string; title: string; path: string; attachSession?(id: string): Promise<void> }
+export type Workspace = {
+  id: string
+  title: string
+  path?: string
+  defaultEnvironmentId?: string
+  attachSession?(id: string): Promise<void>
+}
 export type LocalTools = {
   restrict(options: { allow: string[] }): () => void
   getAll(agent: Agent): { name: string }[]
@@ -154,6 +160,7 @@ export type Services = {
     archiveSession?(id: string): Promise<void>
     resolveByPath?(path: string): Promise<Workspace | undefined>
     create?(path: string, title?: string): Promise<Workspace>
+    environments?: { mainDirectory(id: string): string }
   }
   sessionQuery: {
     observeSession(id: string, options: { projectionMode: 'none'; signal: AbortSignal }): Promise<{

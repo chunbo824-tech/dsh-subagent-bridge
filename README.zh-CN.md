@@ -63,7 +63,7 @@
 
 ## 环境要求
 
-- DeepSeek Harness `^0.2.1-0 || ^0.3.0-rc.1`。
+- DeepSeek Harness `^0.2.1-0 || ^0.3.0-rc.1 || 0.4.0-rc.1`。
 
 ## 安装
 
@@ -289,7 +289,7 @@ mkdir -p ~/.codex/skills && cp -R skills/deepseek-worker ~/.codex/skills/
 
 ## 兼容性
 
-- DSH `^0.2.1-0 || ^0.3.0-rc.1`（`engines.dsh`）。
+- DSH `^0.2.1-0 || ^0.3.0-rc.1 || 0.4.0-rc.1`（`engines.dsh`）。
 - MCP 协议版本 `2025-06-18`、`2025-03-26`、`2024-11-05`；未知版本回落到最新。
 - 选模使用当前 worker 的会话接口。DSH 0.2 系列依赖宿主的 `selectForNextRequest` 适配，0.3 系列使用 `agent.model.select`。宿主只允许保存全局默认值时会停止选模。
 

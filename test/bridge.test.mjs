@@ -519,6 +519,7 @@ function workerHost(options = {}) {
   const calls = { create: [], fork: [], prompt: [], selectModel: [], workspaceCreate: [], workspaceAttached: [], cancel: [], questionAnswers: [] }
   const sessions = new Map()
   const listeners = new Set()
+  const environmentPaths = new Map(Object.entries(options.workspaceEnvironmentPaths ?? {}))
   let counter = 0
   const make = (id) => {
     const session = { id, seq: 0, snapshotEvents: () => session.events, events: [] }
@@ -543,16 +544,33 @@ function workerHost(options = {}) {
           list: () => options.workspaces ?? [],
           create: async (path, title) => {
             calls.workspaceCreate.push({ path, title })
-            const workspace = {
-              id: `ws-${String(calls.workspaceCreate.length)}`,
-              path,
-              title: title ?? basename(path) ?? path,
-              attached: [],
-              attachSession: async (id) => { workspace.attached.push(id) },
-            }
+            const index = calls.workspaceCreate.length
+            const environment = `env-${String(index)}`
+            const workspace = options.environmentWorkspaces
+              ? {
+                  id: `ws-${String(index)}`, defaultEnvironmentId: environment,
+                  title: title ?? basename(path) ?? path,
+                  attached: [], attachSession: async (id) => { workspace.attached.push(id) },
+                }
+              : {
+                  id: `ws-${String(index)}`, path,
+                  title: title ?? basename(path) ?? path,
+                  attached: [], attachSession: async (id) => { workspace.attached.push(id) },
+                }
+            if (options.environmentWorkspaces) environmentPaths.set(environment, path)
             calls.workspaceAttached.push(workspace)
             return workspace
           },
+          ...(options.environmentWorkspaces || options.workspaceEnvironmentPaths
+            ? {
+                environments: {
+                  mainDirectory(id) {
+                    if (!environmentPaths.has(id)) throw new Error('unknown environment ' + id)
+                    return environmentPaths.get(id)
+                  },
+                },
+              }
+            : {}),
         }
       }
       if (name === 'userQuestions') {
@@ -1020,6 +1038,20 @@ test('a workspace title is passed through', async (t) => {
   assert.equal(result.workspace.title, 'Clawer')
 })
 
+test('a 0.4 workspace resolves its path through the default environment', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bridge-workspace-env-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const cwd = join(dir, 'p')
+  const { api, calls } = workerHost({ environmentWorkspaces: true })
+  const result = await api.spawn({ taskName: 'w', message: 'x', forkTurns: 'none', cwd, workspace: 'Environment project' })
+  assert.equal(calls.workspaceCreate.length, 1)
+  assert.equal(calls.workspaceAttached[0].path, undefined)
+  assert.equal(calls.workspaceAttached[0].defaultEnvironmentId, 'env-1')
+  assert.equal(result.workspace.path, cwd)
+  assert.equal(result.workspace.id, calls.workspaceAttached[0].id)
+  assert.deepEqual(calls.workspaceAttached[0].attached, [result.sessionId])
+})
+
 test('an explicit title that already names another directory is refused, not duplicated', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'bridge-workspace-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
@@ -1034,6 +1066,24 @@ test('an explicit title that already names another directory is refused, not dup
   assert.equal(result.workspace.title, 'AI-SaaS')
   assert.equal(result.workspace.existingPath, existing.path)
   assert.equal(calls.workspaceAttached.length, 0, 'the worker is left ungrouped instead of misplaced')
+})
+
+test('0.4 duplicate-title detection uses the environment directory', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bridge-workspace-env-title-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const cwd = join(dir, 'tmp-clone')
+  const realPath = join(dir, 'real-project')
+  await mkdir(realPath, { recursive: true })
+  const existing = { id: 'ws-real', defaultEnvironmentId: 'env-real', title: 'AI-SaaS' }
+  const { api, calls } = workerHost({
+    workspaces: [existing], workspaceEnvironmentPaths: { 'env-real': realPath },
+  })
+  const result = await api.task({ prompt: 'x', cwd, workspace: 'AI-SaaS' })
+  assert.equal(calls.workspaceCreate.length, 0)
+  assert.equal(result.workspace.skipped, true)
+  assert.equal(result.workspace.reason, 'duplicate-title')
+  assert.equal(result.workspace.existingPath, realPath)
+  assert.equal(calls.workspaceAttached.length, 0)
 })
 
 test('a directory-derived title is refused too when another project owns that name', async (t) => {
