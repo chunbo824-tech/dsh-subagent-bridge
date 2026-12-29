@@ -17,9 +17,23 @@ type Page = keyof typeof pages
 const buildId = 'bridge-source'
 type Views = { space: SpaceData; tasks: Board; roles: { projects: string[] }; usage: Report }
 
-export function Studio({ runtime: host }: { runtime: Runtime }) {
+export function Studio({ runtime: host, Projects }: { runtime: Runtime; Projects?: import('react').ComponentType }) {
   const { lang, dark, status } = useSyncExternalStore(host.subscribe, host.snapshot)
-  const [page, setPage] = useState<Page>('space')
+  const [page, setPage] = useState<Page>(() => {
+    const last = Projects && localStorage.getItem('dart.bridge.tab')
+    return last && Object.hasOwn(pages,last) ? last as Page : 'space'
+  })
+  const [config, showConfig] = useState(() => !!Projects && (!localStorage.getItem('dart.bridge.tab') || sessionStorage.getItem('dart.open') === '1'))
+  useEffect(() => {
+    if (!Projects) return
+    sessionStorage.removeItem('dart.open')
+    const open = () => showConfig(true)
+    window.addEventListener('dart:projects',open)
+    return () => window.removeEventListener('dart:projects',open)
+  }, [Projects])
+  useEffect(() => {
+    if (Projects) localStorage.setItem('dart.bridge.tab',config ? '' : page)
+  },[Projects,config,page])
   const [flow, pick] = useState<string>()
   const [data, setData] = useState<Partial<Views>>({})
   const [target, detail] = useState<Target>()
@@ -95,8 +109,8 @@ export function Studio({ runtime: host }: { runtime: Runtime }) {
             <Segments
               navigation
               label={t('navigation')}
-              value={page}
-              items={(Object.keys(pages) as Page[]).map((id) => ({
+              value={config ? 'config' : page}
+              items={[...(Projects ? [{id:'config' as const,label:<>{lang.startsWith('zh') ? '项目配置' : 'Projects'}</>}] : []), ...(Object.keys(pages) as Page[]).map((id) => ({
                 id,
                 label: (
                   <>
@@ -104,8 +118,10 @@ export function Studio({ runtime: host }: { runtime: Runtime }) {
                     {t(id)}
                   </>
                 ),
-              }))}
+              }))]}
               onChange={(id) => {
+                showConfig(id === 'config')
+                if (id === 'config') return
                 setFocus(undefined)
                 jumpTo(undefined)
                 setPage(id)
@@ -128,6 +144,7 @@ export function Studio({ runtime: host }: { runtime: Runtime }) {
             {error} <Button onClick={host.refresh}>{t('retryLoad')}</Button>
           </div>
         )}
+        {config && Projects ? <Projects /> : <>
         {!data[page] && !error && <div className={s.empty}>{t('reading')}</div>}
         {page === 'space' && data.space && (!flow || flow === data.space.space?.workflowId) && (
           <Space data={data.space} focus={focus} pick={(id) => { setFocus(undefined); pick(id) }} />
@@ -136,6 +153,7 @@ export function Studio({ runtime: host }: { runtime: Runtime }) {
         {data.roles && <Topology jump={jump} projects={data.roles.projects} visible={page === 'roles'} />}
         {page === 'usage' && data.usage && <Insights report={data.usage} />}
         {target && <TaskDrawer target={target} close={() => detail(undefined)} inSpace={page === 'space'} />}
+        </>}
       </div>
     </Context.Provider>
   )

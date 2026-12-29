@@ -10,7 +10,7 @@ declare const __STUDIO_CSS__: string
 const id = 'dsh-subagent-bridge'
 export const inject = ['slots']
 
-export function apply(ctx: Host) {
+export function apply(ctx: Host, Projects?: import('react').ComponentType) {
   ctx.effect(() => {
     const controller = new AbortController(),
       { signal } = controller
@@ -33,7 +33,7 @@ export function apply(ctx: Host) {
         )
       }
       main = ctx.slots.inject('main', () =>
-        ctx.slots.register({ name: 'main', key: id }, () => <Studio runtime={runtime} />),
+        ctx.slots.register({ name: 'main', key: id }, () => <Studio runtime={runtime} Projects={Projects} />),
       )
       sidebar = ctx.slots.inject('sidebar.panellist', () =>
         ctx.slots.register(
@@ -41,7 +41,7 @@ export function apply(ctx: Host) {
             name: 'sidebar.panellist',
             id,
             order: 30,
-            label: () => t('space'),
+            label: () => Projects ? (runtime.snapshot().lang.startsWith('zh') ? 'DART 项目管理' : 'DART Projects') : t('space'),
           },
           Mark,
         ),
